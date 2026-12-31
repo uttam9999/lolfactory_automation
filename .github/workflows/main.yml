@@ -1,0 +1,30 @@
+name: Auto Post Memes to LOL Factory
+
+on:
+  schedule:
+    - cron: "15 3 * * *"
+    - cron: "15 9 * * *"
+    - cron: "15 15 * * *"
+  workflow_dispatch:
+
+jobs:
+  post-meme:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run auto_post.py
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+        run: python auto_post.py
