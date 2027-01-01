@@ -116,8 +116,20 @@ def create_reel(video_path, caption_text, output_path=FINAL_REEL):
   else:
     clip = clip.resize(width=target_w)
 
-  # audio/ फोल्डरबाटै अनियमित .mp3 छान्ने
+  # Pillow बाट बनाएको क्याप्सन बक्स भिडियोको माथि राख्ने
+  txt_img_path = create_caption_image(caption_text, target_w)
+  txt = (
+      ImageClip(txt_img_path)
+      .set_position(("center", 140))
+      .set_duration(duration)
+  )
+
+  # पहिले भिडियो र टेक्स्ट मिलाउने
+  final = CompositeVideoClip([clip, txt], size=(target_w, target_h))
+
+  # अब अडियोलाई सिधै 'final' मा जोड्ने
   audio_dir = "audio"
+  audio = None
   if os.path.isdir(audio_dir):
     mp3s = [f for f in os.listdir(audio_dir) if f.lower().endswith(".mp3")]
     print(f"Found mp3 files in audio/: {mp3s}")
@@ -127,21 +139,12 @@ def create_reel(video_path, caption_text, output_path=FINAL_REEL):
       audio = AudioFileClip(audio_path)
       if audio.duration >= duration:
         audio = audio.subclip(0, duration)
-      clip = clip.set_audio(audio)
+      final = final.set_audio(audio)
     else:
       print("WARNING: No .mp3 files found inside audio/ folder!")
   else:
     print("WARNING: audio/ directory not found!")
 
-  # Pillow बाट बनाएको क्याप्सन बक्स भिडियोको माथि राख्ने
-  txt_img_path = create_caption_image(caption_text, target_w)
-  txt = (
-      ImageClip(txt_img_path)
-      .set_position(("center", 140))
-      .set_duration(duration)
-  )
-
-  final = CompositeVideoClip([clip, txt], size=(target_w, target_h))
   final.write_videofile(
       output_path,
       codec="libx264",
@@ -150,6 +153,8 @@ def create_reel(video_path, caption_text, output_path=FINAL_REEL):
       temp_audiofile="temp-audio.m4a",
       remove_temp=True,
   )
+  if audio:
+    audio.close()
   clip.close()
   final.close()
   print(f"Reel saved to {output_path}")
