@@ -19,18 +19,29 @@ FINAL_REEL = "lol_factory_reel.mp4"
 
 
 def generate_caption():
-  """Gemini बाट छोटो, रमाइलो र relatable reel क्याप्सन बनाउँछ"""
-  client = genai.Client(api_key=GEMINI_API_KEY)
-  prompt = (
-      "Write ONE very short, funny, relatable meme caption for a funny fail/clumsy "
-      "video reel on a page named 'LOL Factory'. Max 10 words. "
-      "No hashtags, no quotes, no emojis."
-  )
-  response = client.models.generate_content(
-      model="gemini-3.5-flash-lite",
-      contents=prompt,
-  )
-  return response.text.strip().strip('"')
+  """Gemini बाट छोटो रमाइलो क्याप्सन बनाउँछ, सर्भर व्यस्त भए fallback क्याप्सन प्रयोग गर्छ"""
+  fallbacks = [
+      "When confidence is high but gravity wins",
+      "Me trying to act normal in public",
+      "Expectation vs reality hitting too hard today",
+      "That moment you know you messed up",
+      "My last two brain cells working overtime",
+  ]
+  try:
+    client = genai.Client(api_key=GEMINI_API_KEY)
+    prompt = (
+        "Write ONE very short, funny, relatable meme caption for a funny fail/clumsy "
+        "video reel on a page named 'LOL Factory'. Max 10 words. "
+        "No hashtags, no quotes, no emojis."
+    )
+    response = client.models.generate_content(
+        model="gemini-3.5-flash-lite",
+        contents=prompt,
+    )
+    return response.text.strip().strip('"')
+  except Exception as e:
+    print(f"Gemini temporarily unavailable, using fallback caption: {e}")
+    return random.choice(fallbacks)
 
 
 def download_pixabay_video(output_path=RAW_VIDEO):
