@@ -2,8 +2,13 @@ name: Auto Post Memes to LOL Factory
 
 on:
   schedule:
-    # नेपाली समय (NPT) अनुसार करिब बिहान ९:१५, दिउँसो ३:१५ र बेलुका ९:१५ बजे (UTC मा)
-    - cron: '15 3,9,15 * * *'
+    # बिहान 7:00 AM र 8:45 AM NPT (UTC 01:15 र 03:00)
+    - cron: '15 1 * * *'
+    - cron: '0 3 * * *'
+    # राती 7:15 PM, 8:30 PM र 9:45 PM NPT (UTC 13:30, 14:45 र 16:00)
+    - cron: '30 13 * * *'
+    - cron: '45 14 * * *'
+    - cron: '0 16 * * *'
   workflow_dispatch:
 
 jobs:
