@@ -31,20 +31,22 @@ FINAL_REEL = "lol_factory_reel.mp4"
 
 
 def generate_caption():
-  """Gemini बाट छोटो रमाइलो क्याप्सन बनाउँछ, सर्भर व्यस्त भए fallback क्याप्सन प्रयोग गर्छ"""
+  """जुनसुकै reaction भिडियोमा मिल्ने POV / Me when... स्टाइलको रमाइलो क्याप्सन बनाउँछ"""
   fallbacks = [
-      "When confidence is high but gravity wins",
-      "Me trying to act normal in public",
-      "Expectation vs reality hitting too hard today",
-      "That moment you know you messed up",
-      "My last two brain cells working overtime",
+      "POV: You just realized tomorrow is Monday",
+      "Me pretending I understood the assignment",
+      "When someone says 'we need to talk'",
+      "Me watching my salary disappear in 2 days",
+      "POV: You waved back at someone waving behind you",
+      "My last two brain cells during an exam",
   ]
   try:
     client = genai.Client(api_key=GEMINI_API_KEY)
     prompt = (
-        "Write ONE very short, funny, relatable meme caption for a funny fail/clumsy "
-        "video reel on a page named 'LOL Factory'. Max 10 words. "
-        "No hashtags, no quotes, no emojis."
+        "Write ONE very short, funny, relatable meme caption in 'POV:' or "
+        "'Me when...' or 'When someone...' style that fits ANY funny animal "
+        "or reaction video reel on a page named 'LOL Factory'. "
+        "Max 10 words. No hashtags, no quotes, no emojis."
     )
     response = client.models.generate_content(
         model="gemini-3.5-flash-lite",
@@ -58,7 +60,14 @@ def generate_caption():
 
 def download_pixabay_video(output_path=RAW_VIDEO):
   """Pixabay Video API बाट copyright-free रमाइलो भिडियो डाउनलोड गर्छ"""
-  keywords = ["funny dog", "funny cat", "laughing", "happy dance", "cute puppy", "monkey"]
+  keywords = [
+      "funny dog",
+      "funny cat",
+      "laughing",
+      "happy dance",
+      "cute puppy",
+      "monkey",
+  ]
   query = random.choice(keywords)
   url = (
       f"https://pixabay.com/api/videos/"
@@ -98,7 +107,9 @@ def create_caption_image(caption_text, width, output_path="caption_overlay.png")
 
   dummy_img = Image.new("RGBA", (box_w, 300), (0, 0, 0, 0))
   dummy_draw = ImageDraw.Draw(dummy_img)
-  bbox = dummy_draw.multiline_textbbox((0, 0), wrapped, font=font, spacing=10, align="center")
+  bbox = dummy_draw.multiline_textbbox(
+      (0, 0), wrapped, font=font, spacing=10, align="center"
+  )
   text_w = bbox[2] - bbox[0]
   text_h = bbox[3] - bbox[1]
   box_h = text_h + 44
@@ -107,7 +118,9 @@ def create_caption_image(caption_text, width, output_path="caption_overlay.png")
   draw = ImageDraw.Draw(img)
   x = (box_w - text_w) // 2
   y = 22
-  draw.multiline_text((x, y), wrapped, fill="white", font=font, spacing=10, align="center")
+  draw.multiline_text(
+      (x, y), wrapped, fill="white", font=font, spacing=10, align="center"
+  )
   img.save(output_path)
   return output_path
 
@@ -190,7 +203,7 @@ def upload_facebook_reel(video_path, description):
 
 
 def upload_to_cloudinary(video_path):
-  """Instagram को लागि भिडियो Cloudinary मा अपलोड गरेर Public URL निकाल्छ"""
+  """Instagram को लागि भिडियो Cloudinary मा अपलोड गरेर Public URL र public_id निकाल्छ"""
   print("Uploading reel to Cloudinary...")
   res = cloudinary.uploader.upload(
       video_path,
@@ -198,8 +211,18 @@ def upload_to_cloudinary(video_path):
       folder="lol_factory_reels",
   )
   video_url = res["secure_url"]
+  public_id = res["public_id"]
   print("Cloudinary Public URL:", video_url)
-  return video_url
+  return video_url, public_id
+
+
+def delete_from_cloudinary(public_id):
+  """फ्री स्टोरेज सफा राख्न Cloudinary बाट पुरानो भिडियो डिलिट गर्छ"""
+  try:
+    res = cloudinary.uploader.destroy(public_id, resource_type="video")
+    print("Cloudinary Cleanup Response:", res)
+  except Exception as e:
+    print(f"Cloudinary cleanup warning (non-critical): {e}")
 
 
 def upload_instagram_reel(video_url, description):
@@ -209,7 +232,6 @@ def upload_instagram_reel(video_url, description):
       "Follow @lolfactory_memes for daily laughs!\n"
       "#LOLFactory #Reels #Funny #Memes"
   )
-  # 1. Media container बनाउने
   create_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}/media"
   res = requests.post(
       create_url,
@@ -227,7 +249,6 @@ def upload_instagram_reel(video_url, description):
 
   container_id = res["id"]
 
-  # 2. Instagram ले भिडियो प्रोसेस गरुन्जेल कुर्ने
   status_url = f"https://graph.facebook.com/v21.0/{container_id}"
   for attempt in range(20):
     status_res = requests.get(
@@ -244,7 +265,6 @@ def upload_instagram_reel(video_url, description):
   else:
     raise Exception("IG Reel processing timed out.")
 
-  # 3. Reel Publish गर्ने
   publish_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}/media_publish"
   pub_res = requests.post(
       publish_url,
@@ -267,6 +287,9 @@ if __name__ == "__main__":
   upload_facebook_reel(FINAL_REEL, caption)
   print("Successfully posted Reel to Facebook!")
 
-  reel_url = upload_to_cloudinary(FINAL_REEL)
-  upload_instagram_reel(reel_url, caption)
-  print("Successfully posted Reel to Instagram!")
+  reel_url, public_id = upload_to_cloudinary(FINAL_REEL)
+  try:
+    upload_instagram_reel(reel_url, caption)
+    print("Successfully posted Reel to Instagram!")
+  finally:
+    delete_from_cloudinary(public_id)
