@@ -1,6 +1,9 @@
 import os
 import random
 import textwrap
+import time
+import cloudinary
+import cloudinary.uploader
 import requests
 from google import genai
 from PIL import Image, ImageDraw, ImageFont
@@ -11,9 +14,17 @@ if not hasattr(Image, "ANTIALIAS"):
 from moviepy.editor import VideoFileClip, AudioFileClip, ImageClip, CompositeVideoClip
 
 FB_PAGE_ID = os.environ["FB_PAGE_ID"]
+IG_USER_ID = os.environ["IG_USER_ID"]
 META_ACCESS_TOKEN = os.environ["META_ACCESS_TOKEN"]
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 PIXABAY_API_KEY = os.environ["PIXABAY_API_KEY"]
+
+cloudinary.config(
+    cloud_name=os.environ["CLOUDINARY_CLOUD_NAME"],
+    api_key=os.environ["CLOUDINARY_API_KEY"],
+    api_secret=os.environ["CLOUDINARY_API_SECRET"],
+    secure=True,
+)
 
 RAW_VIDEO = "raw_clip.mp4"
 FINAL_REEL = "lol_factory_reel.mp4"
@@ -107,7 +118,6 @@ def create_reel(video_path, caption_text, output_path=FINAL_REEL):
   duration = min(clip.duration, 10)
   clip = clip.subclip(0, duration)
 
-  # Vertical 9:16 (720x1280) साइजमा सेन्टर क्रप र रिसाइज गर्ने
   target_w, target_h = 720, 1280
   clip = clip.resize(height=target_h)
   if clip.w > target_w:
@@ -116,7 +126,6 @@ def create_reel(video_path, caption_text, output_path=FINAL_REEL):
   else:
     clip = clip.resize(width=target_w)
 
-  # Pillow बाट बनाएको क्याप्सन बक्स भिडियोको माथि राख्ने
   txt_img_path = create_caption_image(caption_text, target_w)
   txt = (
       ImageClip(txt_img_path)
@@ -124,10 +133,8 @@ def create_reel(video_path, caption_text, output_path=FINAL_REEL):
       .set_duration(duration)
   )
 
-  # पहिले भिडियो र टेक्स्ट मिलाउने
   final = CompositeVideoClip([clip, txt], size=(target_w, target_h))
 
-  # अब अडियोलाई सिधै 'final' मा जोड्ने
   audio_dir = "audio"
   audio = None
   if os.path.isdir(audio_dir):
@@ -182,6 +189,76 @@ def upload_facebook_reel(video_path, description):
   return res["id"]
 
 
+def upload_to_cloudinary(video_path):
+  """Instagram को लागि भिडियो Cloudinary मा अपलोड गरेर Public URL निकाल्छ"""
+  print("Uploading reel to Cloudinary...")
+  res = cloudinary.uploader.upload(
+      video_path,
+      resource_type="video",
+      folder="lol_factory_reels",
+  )
+  video_url = res["secure_url"]
+  print("Cloudinary Public URL:", video_url)
+  return video_url
+
+
+def upload_instagram_reel(video_url, description):
+  """Instagram Graph API बाट Reel अपलोड र Publish गर्छ"""
+  full_caption = (
+      f"{description}\n\n"
+      "Follow @lolfactory_memes for daily laughs!\n"
+      "#LOLFactory #Reels #Funny #Memes"
+  )
+  # 1. Media container बनाउने
+  create_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}/media"
+  res = requests.post(
+      create_url,
+      data={
+          "media_type": "REELS",
+          "video_url": video_url,
+          "caption": full_caption,
+          "share_to_feed": "true",
+          "access_token": META_ACCESS_TOKEN,
+      },
+  ).json()
+  print("IG Create Container Response:", res)
+  if "id" not in res:
+    raise Exception(f"IG Reel container creation failed: {res}")
+
+  container_id = res["id"]
+
+  # 2. Instagram ले भिडियो प्रोसेस गरुन्जेल कुर्ने
+  status_url = f"https://graph.facebook.com/v21.0/{container_id}"
+  for attempt in range(20):
+    status_res = requests.get(
+        status_url,
+        params={"fields": "status_code", "access_token": META_ACCESS_TOKEN},
+    ).json()
+    status = status_res.get("status_code")
+    print(f"IG Processing status (attempt {attempt + 1}): {status}")
+    if status == "FINISHED":
+      break
+    if status == "ERROR":
+      raise Exception(f"IG Reel processing failed: {status_res}")
+    time.sleep(5)
+  else:
+    raise Exception("IG Reel processing timed out.")
+
+  # 3. Reel Publish गर्ने
+  publish_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}/media_publish"
+  pub_res = requests.post(
+      publish_url,
+      data={
+          "creation_id": container_id,
+          "access_token": META_ACCESS_TOKEN,
+      },
+  ).json()
+  print("IG Publish Response:", pub_res)
+  if "id" not in pub_res:
+    raise Exception(f"IG Reel publish failed: {pub_res}")
+  return pub_res["id"]
+
+
 if __name__ == "__main__":
   caption = generate_caption()
   print("Reel Caption:", caption)
@@ -189,3 +266,7 @@ if __name__ == "__main__":
   create_reel(RAW_VIDEO, caption, FINAL_REEL)
   upload_facebook_reel(FINAL_REEL, caption)
   print("Successfully posted Reel to Facebook!")
+
+  reel_url = upload_to_cloudinary(FINAL_REEL)
+  upload_instagram_reel(reel_url, caption)
+  print("Successfully posted Reel to Instagram!")
