@@ -1,13 +1,14 @@
 import os
 import random
+import textwrap
 import requests
 from google import genai
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 if not hasattr(Image, "ANTIALIAS"):
   Image.ANTIALIAS = Image.LANCZOS
 
-from moviepy.editor import VideoFileClip, AudioFileClip, TextClip, CompositeVideoClip
+from moviepy.editor import VideoFileClip, AudioFileClip, ImageClip, CompositeVideoClip
 
 FB_PAGE_ID = os.environ["FB_PAGE_ID"]
 META_ACCESS_TOKEN = os.environ["META_ACCESS_TOKEN"]
@@ -59,7 +60,6 @@ def download_pixabay_video(output_path=RAW_VIDEO):
     raise Exception(f"No Pixabay videos found for query: {query}")
 
   video = random.choice(hits)
-  # छिटो डाउनलोड र प्रोसेस हुन 'small' वा 'medium' भिडियो छान्ने
   video_url = (
       video["videos"].get("small", {}).get("url")
       or video["videos"]["medium"]["url"]
@@ -74,8 +74,36 @@ def download_pixabay_video(output_path=RAW_VIDEO):
   return output_path
 
 
+def create_caption_image(caption_text, width, output_path="caption_overlay.png"):
+  """Pillow बाट टेक्स्ट बक्स इमेज बनाउँछ (ImageMagick चाहिँदैन)"""
+  font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+  try:
+    font = ImageFont.truetype(font_path, 28)
+  except Exception:
+    font = ImageFont.load_default()
+
+  wrapped = textwrap.fill(caption_text, width=28)
+  box_w = width - 40
+
+  # टेक्स्टको उचाइ नाप्ने
+  dummy_img = Image.new("RGBA", (box_w, 300), (0, 0, 0, 0))
+  dummy_draw = ImageDraw.Draw(dummy_img)
+  bbox = dummy_draw.multiline_textbbox((0, 0), wrapped, font=font, spacing=8, align="center")
+  text_w = bbox[2] - bbox[0]
+  text_h = bbox[3] - bbox[1]
+  box_h = text_h + 40
+
+  img = Image.new("RGBA", (box_w, box_h), (0, 0, 0, 190))
+  draw = ImageDraw.Draw(img)
+  x = (box_w - text_w) // 2
+  y = 20
+  draw.multiline_text((x, y), wrapped, fill="white", font=font, spacing=8, align="center")
+  img.save(output_path)
+  return output_path
+
+
 def create_reel(video_path, caption_text, output_path=FINAL_REEL):
-  """MoviePy बाट भिडियो काटेर audio/ फोल्डरको .mp3 र क्याप्सन मिसाइ Reel बनाउँछ"""
+  """MoviePy बाट भिडियो काटेर audio/ फोल्डरको .mp3 र क्याप्सन इमेज मिसाइ Reel बनाउँछ"""
   clip = VideoFileClip(video_path)
   duration = min(clip.duration, 10)
   clip = clip.subclip(0, duration).resize(width=720)
@@ -90,17 +118,11 @@ def create_reel(video_path, caption_text, output_path=FINAL_REEL):
       audio = AudioFileClip(audio_path).subclip(0, duration)
       clip = clip.set_audio(audio)
 
-  # भिडियोको माथि सरल टेक्स्ट क्याप्सन राख्ने
+  # Pillow बाट बनाएको क्याप्सन बक्स भिडियोको माथि राख्ने
+  txt_img_path = create_caption_image(caption_text, clip.w)
   txt = (
-      TextClip(
-          caption_text,
-          fontsize=34,
-          color="white",
-          bg_color="black",
-          size=(clip.w - 60, None),
-          method="caption",
-      )
-      .set_position(("center", 80))
+      ImageClip(txt_img_path)
+      .set_position(("center", 60))
       .set_duration(duration)
   )
 
