@@ -1,6 +1,7 @@
 import os
 import random
 import textwrap
+import time
 from datetime import datetime
 import requests
 from PIL import Image, ImageDraw, ImageFont
@@ -168,12 +169,16 @@ def create_tweet_meme_card(joke_text, output_path=IMAGE_PATH):
 
 
 def post_to_facebook(image_path, caption):
-  """Facebook Page मा फोटो अपलोड गर्छ र photo_id फर्काउँछ"""
+  """Facebook Page को मुख्य feed (Posts) मा फोटो अपलोड गर्छ र photo_id फर्काउँछ"""
   url = f"https://graph.facebook.com/v21.0/{FB_PAGE_ID}/photos"
   with open(image_path, "rb") as img_file:
     response = requests.post(
         url,
-        data={"caption": caption, "access_token": META_ACCESS_TOKEN},
+        data={
+            "caption": caption,
+            "published": "true",
+            "access_token": META_ACCESS_TOKEN,
+        },
         files={"source": img_file},
     )
   res = response.json()
@@ -207,6 +212,9 @@ def post_to_instagram(image_url, caption):
   print("IG Container Response:", container_res)
   if "id" not in container_res:
     raise Exception(f"Instagram container creation failed: {container_res}")
+
+  # Instagram लाई इमेज प्रोसेस गर्न १५ सेकेन्ड पर्खने
+  time.sleep(15)
 
   publish_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}/media_publish"
   publish_res = requests.post(
