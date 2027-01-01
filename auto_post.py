@@ -169,23 +169,41 @@ def create_tweet_meme_card(joke_text, output_path=IMAGE_PATH):
 
 
 def post_to_facebook(image_path, caption):
-  """Facebook Page को मुख्य feed (Posts) मा फोटो अपलोड गर्छ र photo_id फर्काउँछ"""
-  url = f"https://graph.facebook.com/v21.0/{FB_PAGE_ID}/photos"
+  """फोटो पहिले unpublished अपलोड गरेर /feed बाट मुख्य Posts मा पब्लिश गर्छ"""
+  # स्टेप १: फोटो unpublished रूपमा अपलोड गर्ने
+  upload_url = f"https://graph.facebook.com/v21.0/{FB_PAGE_ID}/photos"
   with open(image_path, "rb") as img_file:
-    response = requests.post(
-        url,
+    upload_res = requests.post(
+        upload_url,
         data={
-            "caption": caption,
-            "published": "true",
+            "published": "false",
             "access_token": META_ACCESS_TOKEN,
         },
         files={"source": img_file},
-    )
-  res = response.json()
-  print("Facebook Response:", res)
-  if "id" not in res:
-    raise Exception(f"Facebook post failed: {res}")
-  return res["id"]
+    ).json()
+
+  print("FB Photo Upload Response:", upload_res)
+  if "id" not in upload_res:
+    raise Exception(f"Facebook photo upload failed: {upload_res}")
+
+  photo_id = upload_res["id"]
+
+  # स्टेप २: /feed endpoint बाट attached_media राखेर मुख्य Feed/Posts मा पब्लिश गर्ने
+  feed_url = f"https://graph.facebook.com/v21.0/{FB_PAGE_ID}/feed"
+  feed_res = requests.post(
+      feed_url,
+      data={
+          "message": caption,
+          "attached_media[0]": f'{{"media_fbid":"{photo_id}"}}',
+          "access_token": META_ACCESS_TOKEN,
+      },
+  ).json()
+
+  print("FB Feed Publish Response:", feed_res)
+  if "id" not in feed_res:
+    raise Exception(f"Facebook feed publish failed: {feed_res}")
+
+  return photo_id
 
 
 def get_fb_photo_url(photo_id):
