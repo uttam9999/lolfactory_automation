@@ -2,6 +2,11 @@ import os
 import random
 import requests
 from google import genai
+from PIL import Image
+
+if not hasattr(Image, "ANTIALIAS"):
+  Image.ANTIALIAS = Image.LANCZOS
+
 from moviepy.editor import VideoFileClip, AudioFileClip, TextClip, CompositeVideoClip
 
 FB_PAGE_ID = os.environ["FB_PAGE_ID"]
