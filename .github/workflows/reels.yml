@@ -24,7 +24,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg imagemagick
-          sudo sed -i 's/none/read,write/g' /etc/ImageMagick-6/policy.xml || true
+          sudo sed -i '/policy domain="path"/d' /etc/ImageMagick-6/policy.xml || true
 
       - name: Install dependencies
         run: |
