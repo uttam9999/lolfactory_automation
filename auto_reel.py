@@ -47,7 +47,7 @@ def generate_caption():
 
 def download_pixabay_video(output_path=RAW_VIDEO):
   """Pixabay Video API बाट copyright-free रमाइलो भिडियो डाउनलोड गर्छ"""
-  keywords = ["funny", "laughing", "clumsy", "surprise", "fail", "dog funny"]
+  keywords = ["funny dog", "funny cat", "laughing", "happy dance", "cute puppy", "monkey"]
   query = random.choice(keywords)
   url = (
       f"https://pixabay.com/api/videos/"
@@ -78,56 +78,78 @@ def create_caption_image(caption_text, width, output_path="caption_overlay.png")
   """Pillow बाट टेक्स्ट बक्स इमेज बनाउँछ (ImageMagick चाहिँदैन)"""
   font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
   try:
-    font = ImageFont.truetype(font_path, 28)
+    font = ImageFont.truetype(font_path, 32)
   except Exception:
     font = ImageFont.load_default()
 
-  wrapped = textwrap.fill(caption_text, width=28)
-  box_w = width - 40
+  wrapped = textwrap.fill(caption_text, width=26)
+  box_w = width - 60
 
-  # टेक्स्टको उचाइ नाप्ने
   dummy_img = Image.new("RGBA", (box_w, 300), (0, 0, 0, 0))
   dummy_draw = ImageDraw.Draw(dummy_img)
-  bbox = dummy_draw.multiline_textbbox((0, 0), wrapped, font=font, spacing=8, align="center")
+  bbox = dummy_draw.multiline_textbbox((0, 0), wrapped, font=font, spacing=10, align="center")
   text_w = bbox[2] - bbox[0]
   text_h = bbox[3] - bbox[1]
-  box_h = text_h + 40
+  box_h = text_h + 44
 
-  img = Image.new("RGBA", (box_w, box_h), (0, 0, 0, 190))
+  img = Image.new("RGBA", (box_w, box_h), (0, 0, 0, 195))
   draw = ImageDraw.Draw(img)
   x = (box_w - text_w) // 2
-  y = 20
-  draw.multiline_text((x, y), wrapped, fill="white", font=font, spacing=8, align="center")
+  y = 22
+  draw.multiline_text((x, y), wrapped, fill="white", font=font, spacing=10, align="center")
   img.save(output_path)
   return output_path
 
 
 def create_reel(video_path, caption_text, output_path=FINAL_REEL):
-  """MoviePy बाट भिडियो काटेर audio/ फोल्डरको .mp3 र क्याप्सन इमेज मिसाइ Reel बनाउँछ"""
+  """MoviePy बाट भिडियोलाई 9:16 Vertical (720x1280) Reel बनाएर अडियो र क्याप्सन जोड्छ"""
   clip = VideoFileClip(video_path)
   duration = min(clip.duration, 10)
-  clip = clip.subclip(0, duration).resize(width=720)
+  clip = clip.subclip(0, duration)
+
+  # Vertical 9:16 (720x1280) साइजमा सेन्टर क्रप र रिसाइज गर्ने
+  target_w, target_h = 720, 1280
+  clip = clip.resize(height=target_h)
+  if clip.w > target_w:
+    x_center = clip.w / 2
+    clip = clip.crop(x_center=x_center, width=target_w, height=target_h)
+  else:
+    clip = clip.resize(width=target_w)
 
   # audio/ फोल्डरबाटै अनियमित .mp3 छान्ने
   audio_dir = "audio"
   if os.path.isdir(audio_dir):
     mp3s = [f for f in os.listdir(audio_dir) if f.lower().endswith(".mp3")]
+    print(f"Found mp3 files in audio/: {mp3s}")
     if mp3s:
       audio_path = os.path.join(audio_dir, random.choice(mp3s))
       print(f"Using audio: {audio_path}")
-      audio = AudioFileClip(audio_path).subclip(0, duration)
+      audio = AudioFileClip(audio_path)
+      if audio.duration >= duration:
+        audio = audio.subclip(0, duration)
       clip = clip.set_audio(audio)
+    else:
+      print("WARNING: No .mp3 files found inside audio/ folder!")
+  else:
+    print("WARNING: audio/ directory not found!")
 
   # Pillow बाट बनाएको क्याप्सन बक्स भिडियोको माथि राख्ने
-  txt_img_path = create_caption_image(caption_text, clip.w)
+  txt_img_path = create_caption_image(caption_text, target_w)
   txt = (
       ImageClip(txt_img_path)
-      .set_position(("center", 60))
+      .set_position(("center", 140))
       .set_duration(duration)
   )
 
-  final = CompositeVideoClip([clip, txt])
-  final.write_videofile(output_path, codec="libx264", audio_codec="aac", fps=24)
+  final = CompositeVideoClip([clip, txt], size=(target_w, target_h))
+  final.write_videofile(
+      output_path,
+      codec="libx264",
+      audio_codec="aac",
+      fps=24,
+      temp_audiofile="temp-audio.m4a",
+      remove_temp=True,
+  )
   clip.close()
   final.close()
   print(f"Reel saved to {output_path}")
