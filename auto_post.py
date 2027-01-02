@@ -28,7 +28,7 @@ GRADIENTS = [
     ((15, 23, 42), (37, 99, 235)),     # Slate -> Royal Blue
 ]
 
-# Diverse topics & formats ताकि joke repeat नहोस्
+# Diverse topics ताकि joke repeat नहोस्
 TOPICS = [
     "overthinking at 2 AM",
     "broke right after getting paid",
@@ -43,13 +43,19 @@ TOPICS = [
     "strict parents logic",
     "opening the fridge 5 times expecting new food",
     "rehearsing an argument in the shower",
+    "WiFi disconnecting right when something gets important",
+    "saying 'I will sleep early tonight' and scrolling until 3 AM",
 ]
 
-FORMATS = [
-    "short punchy observation",
-    "unpopular opinion",
-    "sarcastic life update",
-    "mini plot twist",
+# Classic viral meme structures (copyright-free remix को लागि)
+MEME_STRUCTURES = [
+    "classic 'expectation vs reality' twist",
+    "turning a famous proverb or common life advice into a cynical joke",
+    "starting like a serious motivational quote, then ruining it with a brutally honest punchline",
+    "fake scientific fact or 'studies show' parody",
+    "comparing how I act in public vs alone in my room",
+    "dramatic movie-trailer setup for a ridiculously minor daily problem",
+    "customer service / corporate email tone applied to personal life or friends",
 ]
 
 
@@ -77,32 +83,36 @@ def save_history(joke_text):
 
 
 def generate_joke():
-  """Gemini API बाट fresh, funny र non-repetitive joke जेनेरेट गर्छ"""
+  """Gemini API बाट classic joke premise लाई twist गरेर fresh, copyright-free joke बनाउँछ"""
   client = genai.Client(api_key=GEMINI_API_KEY)
 
   history = load_history()
   recent_jokes = "\n- ".join(history[-25:]) if history else "None yet"
   chosen_topic = random.choice(TOPICS)
-  chosen_format = random.choice(FORMATS)
+  chosen_structure = random.choice(MEME_STRUCTURES)
 
   prompt = (
-      "Write ONE genuinely funny, sarcastic, viral X/Twitter-style meme joke "
-      "for a page named 'LOL Factory'.\n"
+      "You are the funniest, sharpest meme writer on X/Twitter.\n"
       f"Topic: {chosen_topic}\n"
-      f"Format: {chosen_format}\n"
-      "Tone: Dry humor, witty, modern conversational English.\n"
+      f"Comedy Structure (inspired by classic viral meme formats): {chosen_structure}\n\n"
+      "Process:\n"
+      "1. Silently brainstorm 5 completely different jokes that take a universally known, popular joke trope or saying and twist it with a fresh, unexpected punchline.\n"
+      "2. Pick ONLY the single sharpest, funniest, most viral-worthy one.\n\n"
       "Rules:\n"
-      "- Keep it under 28 words (max 2-3 short lines).\n"
+      "- Write original wording so it stays copyright-free (do NOT copy existing famous tweets verbatim).\n"
+      "- Keep it under 26 words (max 2-3 short lines).\n"
+      "- Dry, sarcastic, punchy English.\n"
       "- Do NOT use cliché words like 'adulting', 'Monday', 'coffee', or 'relatable'.\n"
-      "- Do NOT include hashtags, emojis, quotes, or explanations—only the joke text.\n"
+      "- Do NOT include hashtags, emojis, quotes, numbering, or explanations.\n"
       "- Do NOT repeat any of these previous jokes or ideas:\n"
-      f"- {recent_jokes}"
+      f"- {recent_jokes}\n\n"
+      "Output ONLY the final winning joke text."
   )
 
   response = client.models.generate_content(
-      model="gemini-3.5-flash-lite",
+      model="gemini-2.5-flash",
       contents=prompt,
-      config=types.GenerateContentConfig(temperature=1.1),
+      config=types.GenerateContentConfig(temperature=1.15),
   )
   return response.text.strip().strip('"')
 
@@ -137,7 +147,7 @@ def create_tweet_meme_card(joke_text, output_path=IMAGE_PATH):
     handle_font = ImageFont.truetype(font_reg_path, 28)
     joke_font = ImageFont.truetype(font_bold_path, 48)
     meta_font = ImageFont.truetype(font_reg_path, 26)
-    stats_font = ImageFont.truetype(font_bold_path, 26)
+    stats_font = ImageFont.truetype(font_reg_path, 26)
     avatar_font = ImageFont.truetype(font_bold_path, 42)
     check_font = ImageFont.truetype(font_bold_path, 22)
   else:
