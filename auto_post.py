@@ -1,3 +1,4 @@
+import json
 import os
 import random
 import textwrap
@@ -6,6 +7,7 @@ from datetime import datetime
 import requests
 from PIL import Image, ImageDraw, ImageFont
 from google import genai
+from google.genai import types
 
 # Environment variables (GitHub Secrets बाट आउँछन्)
 FB_PAGE_ID = os.environ["FB_PAGE_ID"]
@@ -14,6 +16,7 @@ META_ACCESS_TOKEN = os.environ["META_ACCESS_TOKEN"]
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 
 IMAGE_PATH = "lol_factory_meme.png"
+HISTORY_FILE = "history.json"
 
 # हरेक पोस्टमा पालैपालो आउने आकर्षक Gradient रङहरू
 GRADIENTS = [
@@ -25,20 +28,81 @@ GRADIENTS = [
     ((15, 23, 42), (37, 99, 235)),     # Slate -> Royal Blue
 ]
 
+# Diverse topics & formats ताकि joke repeat नहोस्
+TOPICS = [
+    "overthinking at 2 AM",
+    "broke right after getting paid",
+    "avoiding phone calls",
+    "fake confidence at work or college",
+    "group project freeloaders",
+    "friends who say 'on my way' while still in bed",
+    "ordering food when there is food at home",
+    "gym motivation vs momo cravings",
+    "reading a text in your head and forgetting to reply for 3 days",
+    "pretending to understand a technical problem",
+    "strict parents logic",
+    "opening the fridge 5 times expecting new food",
+    "rehearsing an argument in the shower",
+]
+
+FORMATS = [
+    "short punchy observation",
+    "unpopular opinion",
+    "sarcastic life update",
+    "mini plot twist",
+]
+
+
+def load_history():
+  """पहिला पोस्ट भइसकेका meme हरू history.json बाट लोड गर्छ"""
+  if os.path.exists(HISTORY_FILE):
+    try:
+      with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+        data = json.load(f)
+        if isinstance(data, list):
+          return data
+    except Exception as e:
+      print("Warning: Could not read history.json:", e)
+  return []
+
+
+def save_history(joke_text):
+  """नयाँ पोस्ट भएको meme लाई history.json मा सेभ गर्छ (अन्तिम ४० वटा मात्र)"""
+  history = load_history()
+  history.append(joke_text.strip())
+  history = history[-40:]
+  with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+    json.dump(history, f, ensure_ascii=False, indent=2)
+  print(f"Saved joke to {HISTORY_FILE} (total saved: {len(history)})")
+
 
 def generate_joke():
-  """Gemini API बाट छोटो र रमाइलो relatable joke जेनेरेट गर्छ"""
+  """Gemini API बाट fresh, funny र non-repetitive joke जेनेरेट गर्छ"""
   client = genai.Client(api_key=GEMINI_API_KEY)
+
+  history = load_history()
+  recent_jokes = "\n- ".join(history[-25:]) if history else "None yet"
+  chosen_topic = random.choice(TOPICS)
+  chosen_format = random.choice(FORMATS)
+
   prompt = (
-      "Write ONE short, very funny, relatable meme joke or one-liner "
-      "for a social media page named 'LOL Factory'. "
-      "Topic can be daily life, sleep, coffee, office, college, money, adulthood, or friends. "
-      "Use clean, punchy English (max 2-3 short lines, under 28 words). "
-      "Do NOT include hashtags, emojis, quotes, or explanations—only the joke text."
+      "Write ONE genuinely funny, sarcastic, viral X/Twitter-style meme joke "
+      "for a page named 'LOL Factory'.\n"
+      f"Topic: {chosen_topic}\n"
+      f"Format: {chosen_format}\n"
+      "Tone: Dry humor, witty, modern conversational English.\n"
+      "Rules:\n"
+      "- Keep it under 28 words (max 2-3 short lines).\n"
+      "- Do NOT use cliché words like 'adulting', 'Monday', 'coffee', or 'relatable'.\n"
+      "- Do NOT include hashtags, emojis, quotes, or explanations—only the joke text.\n"
+      "- Do NOT repeat any of these previous jokes or ideas:\n"
+      f"- {recent_jokes}"
   )
+
   response = client.models.generate_content(
       model="gemini-3.5-flash-lite",
       contents=prompt,
+      config=types.GenerateContentConfig(temperature=1.1),
   )
   return response.text.strip().strip('"')
 
@@ -170,7 +234,6 @@ def create_tweet_meme_card(joke_text, output_path=IMAGE_PATH):
 
 def post_to_facebook(image_path, caption):
   """फोटो पहिले unpublished अपलोड गरेर /feed बाट मुख्य Posts मा पब्लिश गर्छ"""
-  # स्टेप १: फोटो unpublished रूपमा अपलोड गर्ने
   upload_url = f"https://graph.facebook.com/v21.0/{FB_PAGE_ID}/photos"
   with open(image_path, "rb") as img_file:
     upload_res = requests.post(
@@ -188,7 +251,6 @@ def post_to_facebook(image_path, caption):
 
   photo_id = upload_res["id"]
 
-  # स्टेप २: /feed endpoint बाट attached_media राखेर मुख्य Feed/Posts मा पब्लिश गर्ने
   feed_url = f"https://graph.facebook.com/v21.0/{FB_PAGE_ID}/feed"
   feed_res = requests.post(
       feed_url,
@@ -231,7 +293,6 @@ def post_to_instagram(image_url, caption):
   if "id" not in container_res:
     raise Exception(f"Instagram container creation failed: {container_res}")
 
-  # Instagram लाई इमेज प्रोसेस गर्न १५ सेकेन्ड पर्खने
   time.sleep(15)
 
   publish_url = f"https://graph.facebook.com/v21.0/{IG_USER_ID}/media_publish"
@@ -258,4 +319,8 @@ if __name__ == "__main__":
   fb_photo_id = post_to_facebook(IMAGE_PATH, caption)
   public_image_url = get_fb_photo_url(fb_photo_id)
   post_to_instagram(public_image_url, caption)
+
+  # दुवै प्लेटफर्ममा पोस्ट सफल भएपछि history.json मा सेभ गर्ने
+  save_history(joke)
+
   print("Successfully posted X-style meme card to both Facebook and Instagram!")
