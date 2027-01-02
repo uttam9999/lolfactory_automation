@@ -1,3 +1,4 @@
+import json
 import os
 import random
 import textwrap
@@ -6,6 +7,7 @@ import cloudinary
 import cloudinary.uploader
 import requests
 from google import genai
+from google.genai import types
 from PIL import Image, ImageDraw, ImageFont
 
 if not hasattr(Image, "ANTIALIAS"):
@@ -28,29 +30,91 @@ cloudinary.config(
 
 RAW_VIDEO = "raw_clip.mp4"
 FINAL_REEL = "lol_factory_reel.mp4"
+HISTORY_FILE = "history.json"
+
+TOPICS = [
+    "overthinking at 2 AM",
+    "broke right after getting paid",
+    "avoiding phone calls",
+    "fake confidence at work or college",
+    "group project freeloaders",
+    "friends who say 'on my way' while still in bed",
+    "ordering food when there is food at home",
+    "gym motivation vs momo cravings",
+    "reading a text in your head and forgetting to reply",
+    "pretending to understand a technical problem",
+    "opening the fridge 5 times expecting new food",
+    "WiFi disconnecting at the worst moment",
+    "saying 'I will sleep early' and scrolling until 3 AM",
+]
+
+REEL_STRUCTURES = [
+    "POV: (classic relatable scenario with a sarcastic twist)",
+    "Me pretending to... (expectation vs reality)",
+    "When someone says... and my last brain cell...",
+    "My brain at 3 AM reminding me of...",
+]
+
+
+def load_history():
+  """पहिला पोस्ट भइसकेका meme/reel captions history.json बाट लोड गर्छ"""
+  if os.path.exists(HISTORY_FILE):
+    try:
+      with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+        data = json.load(f)
+        if isinstance(data, list):
+          return data
+    except Exception as e:
+      print("Warning: Could not read history.json:", e)
+  return []
+
+
+def save_history(caption_text):
+  """नयाँ पोस्ट भएको reel caption लाई history.json मा सेभ गर्छ (अन्तिम ४० वटा मात्र)"""
+  history = load_history()
+  history.append(caption_text.strip())
+  history = history[-40:]
+  with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+    json.dump(history, f, ensure_ascii=False, indent=2)
+  print(f"Saved reel caption to {HISTORY_FILE} (total saved: {len(history)})")
 
 
 def generate_caption():
-  """जुनसुकै reaction भिडियोमा मिल्ने POV / Me when... स्टाइलको रमाइलो क्याप्सन बनाउँछ"""
+  """Classic meme tropes लाई twist गरेर fresh, sharp POV / reaction caption बनाउँछ"""
   fallbacks = [
-      "POV: You just realized tomorrow is Monday",
-      "Me pretending I understood the assignment",
-      "When someone says 'we need to talk'",
-      "Me watching my salary disappear in 2 days",
-      "POV: You waved back at someone waving behind you",
-      "My last two brain cells during an exam",
+      "POV: Reading a text in your head and replying 3 days later",
+      "Me pretending the WiFi didn't just ruin my mood",
+      "When someone says 'we need to talk' and you erase your life",
+      "Me watching my salary vanish right after rent",
+      "POV: Waving back at someone waving behind you",
+      "My last two brain cells fighting during a deadline",
   ]
   try:
     client = genai.Client(api_key=GEMINI_API_KEY)
+    history = load_history()
+    recent_jokes = "\n- ".join(history[-25:]) if history else "None yet"
+    chosen_topic = random.choice(TOPICS)
+    chosen_structure = random.choice(REEL_STRUCTURES)
+
     prompt = (
-        "Write ONE very short, funny, relatable meme caption in 'POV:' or "
-        "'Me when...' or 'When someone...' style that fits ANY funny animal "
-        "or reaction video reel on a page named 'LOL Factory'. "
-        "Max 10 words. No hashtags, no quotes, no emojis."
+        "You are the funniest meme caption writer on Instagram Reels.\n"
+        f"Topic: {chosen_topic}\n"
+        f"Format: {chosen_structure}\n\n"
+        "Process:\n"
+        "1. Silently brainstorm 5 punchy, sarcastic captions inspired by classic viral meme tropes that fit ANY funny animal or reaction clip.\n"
+        "2. Pick ONLY the single sharpest, funniest one.\n\n"
+        "Rules:\n"
+        "- Original wording so it stays copyright-free.\n"
+        "- Max 12 words.\n"
+        "- No hashtags, no quotes, no emojis, no cliché words like 'Monday' or 'coffee'.\n"
+        "- Do NOT repeat any of these past jokes:\n"
+        f"- {recent_jokes}\n\n"
+        "Output ONLY the winning caption text."
     )
     response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
+        model="gemini-2.5-flash",
         contents=prompt,
+        config=types.GenerateContentConfig(temperature=1.15),
     )
     return response.text.strip().strip('"')
   except Exception as e:
@@ -67,11 +131,16 @@ def download_pixabay_video(output_path=RAW_VIDEO):
       "happy dance",
       "cute puppy",
       "monkey",
+      "surprised",
+      "confused",
+      "cat staring",
+      "dog running",
+      "dramatic",
   ]
   query = random.choice(keywords)
   url = (
       f"https://pixabay.com/api/videos/"
-      f"?key={PIXABAY_API_KEY}&q={requests.utils.quote(query)}&per_page=10"
+      f"?key={PIXABAY_API_KEY}&q={requests.utils.quote(query)}&per_page=20"
   )
   res = requests.get(url).json()
 
@@ -293,3 +362,6 @@ if __name__ == "__main__":
     print("Successfully posted Reel to Instagram!")
   finally:
     delete_from_cloudinary(public_id)
+
+  # दुवै प्लेटफर्ममा Reel पोस्ट सफल भएपछि history.json मा सेभ गर्ने
+  save_history(caption)
